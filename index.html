@@ -185,7 +185,9 @@
   function accept(s) {
     const n = { start: Number(s.start), end: Number(s.end), updated: Number(s.updated) };
     if (!Object.values(n).every(x => x >= 0 && x <= MAX) || n.updated <= state.updated) return;
-    state = n; render();
+    state = n;
+    try { localStorage.setItem("quest-timer", JSON.stringify(n)); } catch {}
+    render();
   }
 
   // Копия на сайте: обновляется примерно через минуту после изменения, опрашивать можно часто
@@ -206,6 +208,8 @@
     } catch {}
   }
   function every(ms, fn) { setInterval(() => { if (!document.hidden) fn(); }, ms); }
+  // Последнее известное состояние: после обновления страницы таймер виден сразу
+  try { accept(JSON.parse(localStorage.getItem("quest-timer")) || {}); } catch {}
   pollSite(); pollRepo();
   every(10000, pollSite); every(120000, pollRepo);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollSite(); if (state.end) render(); } });
