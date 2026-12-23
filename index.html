@@ -23,8 +23,10 @@
   main { width: 100%; max-width: 1080px; }
   .p { color: var(--green); }
   .dim { color: var(--dim); }
-  form { display: flex; align-items: center; }
-  form .p { white-space: pre; }
+  .line { display: flex; align-items: center; }
+  .line .p { white-space: pre; }
+  a { color: var(--green); }
+  #admin { margin-top: 32px; padding-top: 24px; border-top: 1px dashed #35523f; }
   input {
     flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; outline: 0; background: none;
     font: inherit; color: #fff; caret-color: var(--green); caret-shape: block;
@@ -34,12 +36,11 @@
     font: inherit; color: var(--green); background: none; border: 0; padding: 0 .6em;
     min-height: 44px; cursor: pointer; border-radius: 0;
   }
-  button:hover { background: var(--green); color: var(--bg); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:hover:enabled { background: var(--green); color: var(--bg); }
   button:focus-visible { outline: 1px solid var(--green); }
   #presets { display: flex; flex-wrap: wrap; margin: 0 -.6em; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 2.5em; margin: 20px 0 28px; }
-  dt { color: #fff; } dd { margin: 0; color: var(--dim); }
-  #error { color: var(--red); min-height: 1.6em; }
+  #msg { min-height: 1.6em; } #msg.bad { color: var(--red); }
 
   #big { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.6em 5ch; margin: 36px 0;
     font-size: clamp(7px, calc((100vw - 2 * clamp(20px, 5vw, 64px)) / 42.6), 25px); }
@@ -48,7 +49,7 @@
   #dbox { display: flex; align-items: flex-end; }
   #dbox span { font-size: max(16px, 1.4em); line-height: 1.6; color: var(--text); }
   #bar { white-space: pre; overflow: hidden; }
-  #end { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 1ch; }
+  #end { margin-top: 20px; }
   .cursor { display: inline-block; width: 1ch; height: 1.2em; background: var(--green); vertical-align: text-bottom; animation: blink 1.1s steps(1) infinite; }
   .over pre { animation: blink 1.1s steps(1) 6; }
   @keyframes blink { 50% { opacity: 0; } }
@@ -58,23 +59,10 @@
 </head>
 <body>
 <main>
-  <section id="setup">
-    <p>Сколько засечь? Напиши время и нажми Enter.</p>
-    <dl>
-      <dt>10м</dt><dd>10 минут</dd>
-      <dt>1ч 30м 15с</dt><dd>часы, минуты, секунды</dd>
-      <dt>23:59</dt><dd>до этого времени</dd>
-      <dt>31.12 23:59</dt><dd>до даты</dd>
-    </dl>
-    <form id="form" autocomplete="off">
-      <label class="p" for="cmd">$ timer </label>
-      <input id="cmd" autofocus autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="10м">
-      <button aria-label="Старт">↵</button>
-    </form>
-    <p id="error" role="alert"></p>
-    <div id="presets">
-      <button data-t="5м">[5м]</button><button data-t="10м">[10м]</button><button data-t="25м">[25м]</button><button data-t="1ч">[1ч]</button><button data-t="01.01">[Новый год]</button>
-    </div>
+  <section id="wait">
+    <p><span class="p">$ timer</span></p>
+    <p id="status">Загружаю…</p>
+    <p><span class="p">$</span> <span class="cursor"></span></p>
   </section>
 
   <section id="run" hidden>
@@ -86,7 +74,23 @@
     </div>
     <p id="bar" aria-hidden="true"></p>
     <p id="over" hidden>Время вышло.</p>
-    <div id="end"><span><span class="p">$</span> <span class="cursor"></span></span><button id="reset">[новый таймер]</button></div>
+    <p id="end"><span class="p">$</span> <span class="cursor"></span></p>
+  </section>
+
+  <section id="admin" aria-label="Админ-режим" hidden>
+    <form id="login" hidden>
+      <p>Вход для админа. Нужен токен GitHub с доступом к репозиторию quest.</p>
+      <p class="dim">Права токена: Only select repositories → quest, Contents → Read and write. <a id="mk" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=quest-timer&amp;contents=write">Создать токен</a></p>
+      <div class="line"><label class="p" for="token">token: </label><input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button aria-label="Войти">↵</button></div>
+    </form>
+    <div id="panel" hidden>
+      <p class="dim">Таймер изменится у всех. Примеры: 10м, 1ч 30м 15с, 23:59, 31.12 23:59</p>
+      <form id="form" class="line" autocomplete="off">
+        <label class="p" for="cmd"># timer </label><input id="cmd" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="10м"><button aria-label="Запустить для всех">↵</button>
+      </form>
+      <div id="presets"><button data-t="5м">[5м]</button><button data-t="10м">[10м]</button><button data-t="25м">[25м]</button><button data-t="1ч">[1ч]</button><button data-t="01.01">[Новый год]</button><button id="stop">[стоп]</button><button id="logout">[забыть токен]</button></div>
+    </div>
+    <p id="msg" role="status"></p>
   </section>
 </main>
 
@@ -101,10 +105,11 @@
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
   const dayWord = n => ({ one: "день", few: "дня" })[new Intl.PluralRules("ru").select(n)] || "дней";
-  let handle;
+  let handle, skew = 0; // skew: поправка, если часы на устройстве врут
+  const now = () => Date.now() + skew;
 
   // Возвращает момент окончания или текст ошибки
-  function parse(raw, now = Date.now()) {
+  function parse(raw, now) {
     const s = raw.trim().toLowerCase().replace(/^timer\s+/, "");
     let m;
     // дата: 31.12, 31.12 23:59, 31.12.2026 23:59:00
@@ -138,7 +143,7 @@
   }
 
   function draw(start, end) {
-    const ms = Math.max(0, end - Date.now()), t = Math.ceil(ms / 1000);
+    const ms = Math.max(0, end - now()), t = Math.ceil(ms / 1000);
     const d = Math.floor(t / 86400), clock = [Math.floor(t / 3600) % 24, Math.floor(t / 60) % 60, t % 60].map(pad).join(":");
     $("dbox").hidden = !d;
     $("big").classList.toggle("days", d > 0);
@@ -160,31 +165,118 @@
     if (ms) handle = setTimeout(draw, ms % 1000 || 1000, start, end);
   }
 
-  // Старт и финиш хранятся в ссылке: #старт-финиш (старые ссылки: #финиш)
-  function load() {
+  // ===== Общий таймер: файл timer.json в репозитории =====
+  const FILE = "https://api.github.com/repos/Kcemasik/quest/contents/timer.json";
+  let state = { start: 0, end: 0, updated: -1 };
+
+  function render() {
     clearTimeout(handle);
-    const m = location.hash.match(/^#(?:(\d+)-)?(\d+)$/);
-    const end = m ? +m[2] : 0, start = m && +m[1] < end ? +m[1] : 0;
-    const on = end > 0 && end <= MAX;
-    $("setup").hidden = on; $("run").hidden = !on; $("error").textContent = "";
+    const on = state.end > 0;
+    $("wait").hidden = on; $("run").hidden = !on;
     if (on) {
-      $("echo").textContent = stamp(end);
-      $("started").textContent = start ? "запущен " + stamp(start) : "";
-      draw(start, end);
-    } else { document.title = "timer"; $("cmd").value = ""; $("cmd").focus(); }
+      $("echo").textContent = stamp(state.end);
+      $("started").textContent = "запущен " + stamp(state.start);
+      draw(state.start, state.end);
+    } else {
+      $("status").textContent = "Таймер не запущен. Когда админ его включит, он появится здесь сам.";
+      document.title = "timer";
+    }
+  }
+  function accept(s) {
+    const n = { start: Number(s.start), end: Number(s.end), updated: Number(s.updated) };
+    if (!Object.values(n).every(x => x >= 0 && x <= MAX) || n.updated <= state.updated) return;
+    state = n; render();
   }
 
+  // Копия на сайте: обновляется примерно через минуту после изменения, опрашивать можно часто
+  async function pollSite() {
+    try {
+      const t0 = Date.now(), res = await fetch("timer.json?" + t0, { cache: "no-store" });
+      if (!res.ok) throw 0;
+      const date = Date.parse(res.headers.get("date")), t1 = Date.now();
+      if (date && t1 - t0 < 3000) { const d = date + 500 - (t0 + t1) / 2; skew = Math.abs(d) > 2000 ? d : 0; }
+      accept(await res.json());
+    } catch { if (state.updated < 0) $("status").textContent = "Не могу загрузить таймер, пробую снова…"; }
+  }
+  // Сам репозиторий: данные сразу свежие, но не больше 60 запросов в час с одного адреса
+  async function pollRepo() {
+    try {
+      const res = await fetch(FILE + "?ref=main", { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
+      if (res.ok) accept(await res.json());
+    } catch {}
+  }
+  function every(ms, fn) { setInterval(() => { if (!document.hidden) fn(); }, ms); }
+  pollSite(); pollRepo();
+  every(10000, pollSite); every(120000, pollRepo);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollSite(); if (state.end) render(); } });
+
+  // ===== Админ-режим: Ctrl + Alt + K =====
+  let token = "";
+  try { token = localStorage.getItem("quest-token") || ""; } catch {}
+  const say = (text, bad) => { $("msg").textContent = text; $("msg").classList.toggle("bad", !!bad); };
+
+  function showAdmin(open) {
+    $("admin").hidden = !open;
+    $("login").hidden = !!token; $("panel").hidden = !token;
+    if (open) $(token ? "cmd" : "token").focus();
+  }
+  addEventListener("keydown", e => {
+    if (e.ctrlKey && e.altKey && e.code === "KeyK") { e.preventDefault(); say(""); showAdmin($("admin").hidden); }
+    else if (e.key === "Escape" && !$("admin").hidden) showAdmin(false);
+  });
+
+  const api = (url, opt = {}) => fetch(url, { ...opt, cache: "no-store", headers: {
+    Accept: "application/vnd.github+json", Authorization: "Bearer " + token } });
+
+  function forget(text) {
+    token = ""; try { localStorage.removeItem("quest-token"); } catch {}
+    showAdmin(true); say(text, text !== "Токен забыт.");
+  }
+  $("login").onsubmit = async e => {
+    e.preventDefault();
+    token = $("token").value.trim();
+    if (!token) return say("Вставь токен.", true);
+    say("Проверяю токен…");
+    try {
+      const res = await api(FILE + "?ref=main");
+      if (!res.ok) return forget("GitHub не принял токен (" + res.status + ").");
+    } catch { token = ""; return say("Нет связи с GitHub, попробуй ещё раз.", true); }
+    try { localStorage.setItem("quest-token", token); } catch {}
+    $("token").value = ""; showAdmin(true); say("Админ-режим включён.");
+  };
+
+  async function save(start, end, done) {
+    const buttons = $("panel").querySelectorAll("button");
+    buttons.forEach(b => b.disabled = true); say("Сохраняю…");
+    try {
+      for (let i = 0; ; i++) {
+        const cur = await api(FILE + "?ref=main");
+        if (cur.status === 401) return forget("Токен больше не действует, нужен новый.");
+        if (!cur.ok) throw cur.status;
+        const next = { start, end, updated: Math.max(Math.round(now()), state.updated + 1) };
+        const res = await api(FILE, { method: "PUT", body: JSON.stringify({
+          message: end ? "Timer: start" : "Timer: stop", branch: "main",
+          sha: (await cur.json()).sha, content: btoa(JSON.stringify(next) + "\n") }) });
+        if (res.status === 409 && !i) continue;
+        if (res.status === 403 || res.status === 404) return say("Токену не хватает прав: нужно Contents → Read and write для quest.", true);
+        if (!res.ok) throw res.status;
+        accept(next); $("cmd").value = "";
+        return say(done + " У остальных обновится за 1–2 минуты.");
+      }
+    } catch (err) {
+      say("Не сохранилось" + (typeof err === "number" ? " (ошибка " + err + ")" : ": нет связи с GitHub") + ". Попробуй ещё раз.", true);
+    } finally { buttons.forEach(b => b.disabled = false); }
+  }
   function run(text) {
-    const now = Date.now(), end = parse(text, now);
-    if (typeof end === "string") { $("error").textContent = "timer: " + end; $("cmd").focus(); }
-    else location.hash = `${now}-${Math.round(end)}`;
+    const at = Math.round(now()), end = parse(text, at);
+    if (typeof end === "string") { say("timer: " + end, true); $("cmd").focus(); }
+    else save(at, Math.round(end), "Таймер запущен.");
   }
   $("form").onsubmit = e => { e.preventDefault(); run($("cmd").value); };
-  $("cmd").oninput = () => { $("error").textContent = ""; };
+  $("cmd").oninput = () => say("");
   $("presets").onclick = e => { if (e.target.dataset.t) run(e.target.dataset.t); };
-  $("reset").onclick = () => { location.hash = ""; };
-  addEventListener("hashchange", load);
-  load();
+  $("stop").onclick = () => save(0, 0, "Таймер остановлен.");
+  $("logout").onclick = () => forget("Токен забыт.");
 </script>
 </body>
 </html>
